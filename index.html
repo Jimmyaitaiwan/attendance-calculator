@@ -284,6 +284,12 @@
       onchange="saveSalary(); recalc()">
     <span>元</span>
   </div>
+  <div class="salary-row" style="margin-top:8px">
+    <label>休假日數</label>
+    <input type="number" id="vacationInput" placeholder="8" inputmode="numeric"
+      onchange="saveVacationDays(); recalc()">
+    <span>天</span>
+  </div>
 </div>
 
 <div class="day-list" id="dayList"></div>
@@ -304,9 +310,15 @@
       <div class="s-value s-net zero" id="sumNet">0h</div>
     </div>
   </div>
-  <div class="summary-bottom">
-    <div class="hourly-rate" id="hourlyRate">時薪 —</div>
-    <div class="adjustment zero" id="adjustment">$0</div>
+  <div class="summary-bottom" style="margin-bottom:8px">
+    <div class="summary-item" style="flex:1;margin-right:8px;padding:8px 10px;background:#f2f2f7;border-radius:10px;text-align:center">
+      <div class="s-label" style="font-size:11px;color:#8e8e93;margin-bottom:2px">未休天數</div>
+      <div class="s-value" id="sumUnused" style="font-size:17px;font-weight:700;color:#636366">—</div>
+    </div>
+    <div style="text-align:right">
+      <div class="hourly-rate" id="hourlyRate">時薪 —</div>
+      <div class="adjustment zero" id="adjustment">$0</div>
+    </div>
   </div>
 </div>
 
@@ -340,6 +352,9 @@ function render() {
 
   const salary = loadSalary();
   document.getElementById('salaryInput').value = salary || '';
+
+  const vd = loadVacationDays();
+  document.getElementById('vacationInput').value = vd || '';
 
   const key  = storageKey();
   const data = loadMonthData(key);
@@ -502,10 +517,11 @@ function recalc() {
 
   let totalOvertime = 0;
   let totalLeave    = 0;
+  let markedHolidays = 0;
 
   for (let d = 1; d <= days; d++) {
     const dData = data[String(d)] || {};
-    if (dData.holiday) { setStatus(d, ''); continue; }
+    if (dData.holiday) { markedHolidays++; setStatus(d, ''); continue; }
 
     const inVal  = dData.in  || '';
     const outVal = dData.out || '';
@@ -535,6 +551,28 @@ function recalc() {
     } else {
       setStatus(d, 'normal', '正常');
     }
+  }
+
+  // 未休/超休換算
+  const vacationDays = loadVacationDays();
+  const unusedEl = document.getElementById('sumUnused');
+  if (vacationDays > 0) {
+    const unused = vacationDays - markedHolidays;
+    if (unused > 0) {
+      totalOvertime += unused * 8;
+      unusedEl.textContent = `+${unused}天`;
+      unusedEl.style.color = '#34c759';
+    } else if (unused < 0) {
+      totalLeave += Math.abs(unused) * 8;
+      unusedEl.textContent = `${unused}天`;
+      unusedEl.style.color = '#ff3b30';
+    } else {
+      unusedEl.textContent = '0天';
+      unusedEl.style.color = '#636366';
+    }
+  } else {
+    unusedEl.textContent = '—';
+    unusedEl.style.color = '#636366';
   }
 
   const net = totalOvertime - totalLeave;
@@ -621,6 +659,15 @@ function loadSalary() {
 function saveSalary() {
   const val = document.getElementById('salaryInput').value;
   localStorage.setItem('salary_global', val || '0');
+}
+
+function loadVacationDays() {
+  return parseInt(localStorage.getItem('vacation_days_global') || '0', 10) || 0;
+}
+
+function saveVacationDays() {
+  const val = document.getElementById('vacationInput').value;
+  localStorage.setItem('vacation_days_global', val || '0');
 }
 </script>
 </body>
