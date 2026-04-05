@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>考勤計算器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    background: #f2f2f7;
+    color: #1c1c1e;
+    padding-bottom: 220px;
+  }
+
+  /* 頂部標題列 */
+  .header {
+    background: #fff;
+    padding: 16px;
+    border-bottom: 1px solid #e5e5ea;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .month-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .month-nav button {
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: #e5e5ea;
+    border-radius: 10px;
+    font-size: 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .month-nav button:active { background: #d1d1d6; }
+
+  .month-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  .salary-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .salary-row label {
+    font-size: 16px;
+    color: #636366;
+    white-space: nowrap;
+  }
+
+  .salary-row input {
+    flex: 1;
+    height: 44px;
+    border: 1.5px solid #d1d1d6;
+    border-radius: 10px;
+    padding: 0 12px;
+    font-size: 18px;
+    font-weight: 600;
+    text-align: right;
+    background: #f9f9fb;
+    -webkit-appearance: none;
+  }
+
+  .salary-row input:focus {
+    outline: none;
+    border-color: #007aff;
+    background: #fff;
+  }
+
+  .salary-row span { font-size: 16px; color: #636366; }
+
+  /* 日期列表 */
+  .day-list { padding: 12px; }
+
+  .day-row {
+    background: #fff;
+    border-radius: 14px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+
+  .day-row.holiday {
+    background: #f2f2f7;
+    opacity: 0.7;
+  }
+
+  .day-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .day-label {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .day-label .weekday {
+    font-size: 13px;
+    font-weight: 400;
+    color: #636366;
+    margin-left: 6px;
+  }
+
+  .day-status {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
+
+  .status-overtime { color: #34c759; background: #e3f9e9; }
+  .status-leave    { color: #ff3b30; background: #fff0ef; }
+  .status-normal   { color: #636366; background: #f2f2f7; }
+  .status-absent   { color: #ff9500; background: #fff4e5; }
+
+  .day-inputs {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .time-field {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .time-field label {
+    font-size: 12px;
+    color: #8e8e93;
+  }
+
+  .time-field input[type="time"] {
+    height: 44px;
+    border: 1.5px solid #d1d1d6;
+    border-radius: 10px;
+    padding: 0 10px;
+    font-size: 18px;
+    font-weight: 500;
+    text-align: center;
+    background: #f9f9fb;
+    -webkit-appearance: none;
+    width: 100%;
+  }
+
+  .time-field input[type="time"]:focus {
+    outline: none;
+    border-color: #007aff;
+    background: #fff;
+  }
+
+  .day-row.holiday .time-field input { opacity: 0.3; pointer-events: none; }
+
+  .holiday-btn {
+    width: 60px;
+    height: 44px;
+    border: none;
+    border-radius: 10px;
+    font-size: 22px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 16px;
+    transition: background 0.15s;
+  }
+
+  .holiday-btn.is-holiday {
+    background: #ff3b3020;
+  }
+
+  .holiday-btn:not(.is-holiday) {
+    background: #e5e5ea;
+  }
+
+  .holiday-btn:active { opacity: 0.7; }
+
+  /* 底部結算面板 */
+  .summary {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #fff;
+    border-top: 1px solid #e5e5ea;
+    padding: 14px 16px;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.08);
+  }
+
+  .summary-title {
+    font-size: 13px;
+    color: #8e8e93;
+    margin-bottom: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .summary-item {
+    background: #f2f2f7;
+    border-radius: 10px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+
+  .summary-item .s-label {
+    font-size: 11px;
+    color: #8e8e93;
+    margin-bottom: 2px;
+  }
+
+  .summary-item .s-value {
+    font-size: 17px;
+    font-weight: 700;
+  }
+
+  .s-overtime { color: #34c759; }
+  .s-leave    { color: #ff3b30; }
+  .s-net.positive { color: #34c759; }
+  .s-net.negative { color: #ff3b30; }
+  .s-net.zero     { color: #636366; }
+
+  .summary-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .hourly-rate {
+    font-size: 13px;
+    color: #8e8e93;
+  }
+
+  .adjustment {
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .adjustment.positive { color: #34c759; }
+  .adjustment.negative { color: #ff3b30; }
+  .adjustment.zero     { color: #636366; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="month-nav">
+    <button id="prevMonth" onclick="changeMonth(-1)">‹</button>
+    <div class="month-title" id="monthTitle"></div>
+    <button id="nextMonth" onclick="changeMonth(1)">›</button>
+  </div>
+  <div class="salary-row">
+    <label>月薪</label>
+    <input type="number" id="salaryInput" placeholder="50000" inputmode="numeric" onchange="saveSalary(); recalc()">
+    <span>元</span>
+  </div>
+</div>
+
+<div class="day-list" id="dayList"></div>
+
+<div class="summary">
+  <div class="summary-title">本月結算</div>
+  <div class="summary-grid">
+    <div class="summary-item">
+      <div class="s-label">加班</div>
+      <div class="s-value s-overtime" id="sumOvertime">0h</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">請假</div>
+      <div class="s-value s-leave" id="sumLeave">0h</div>
+    </div>
+    <div class="summary-item">
+      <div class="s-label">淨差</div>
+      <div class="s-value s-net zero" id="sumNet">0h</div>
+    </div>
+  </div>
+  <div class="summary-bottom">
+    <div class="hourly-rate" id="hourlyRate">時薪 —</div>
+    <div class="adjustment zero" id="adjustment">$0</div>
+  </div>
+</div>
+
+<script>
+// ── 狀態 ──────────────────────────────────────────
+const WEEKDAYS = ['日','一','二','三','四','五','六'];
+const WORK_START = 10 * 60; // 600 分鐘
+const WORK_END   = 18 * 60; // 1080 分鐘
+const WORK_MINS  = WORK_END - WORK_START; // 480
+
+let currentYear, currentMonth; // 1-based month
+
+// ── 初始化 ────────────────────────────────────────
+(function init() {
+  const now = new Date();
+  currentYear  = now.getFullYear();
+  currentMonth = now.getMonth() + 1;
+  render();
+})();
+
+// ── 月份切換 ──────────────────────────────────────
+function changeMonth(delta) {
+  currentMonth += delta;
+  if (currentMonth > 12) { currentMonth = 1;  currentYear++; }
+  if (currentMonth < 1)  { currentMonth = 12; currentYear--; }
+  render();
+}
+
+// ── 主渲染 ────────────────────────────────────────
+function render() {
+  const key = storageKey();
+  document.getElementById('monthTitle').textContent =
+    `${currentYear}年 ${currentMonth}月`;
+
+  // 讀取月薪（全域共用）
+  const salary = loadSalary();
+  document.getElementById('salaryInput').value = salary || '';
+
+  // 讀取本月資料
+  const data = loadMonthData(key);
+
+  // 產生日期列表
+  const days = daysInMonth(currentYear, currentMonth);
+  const list = document.getElementById('dayList');
+  list.innerHTML = '';
+
+  for (let d = 1; d <= days; d++) {
+    const date  = new Date(currentYear, currentMonth - 1, d);
+    const wday  = date.getDay();
+    const dKey  = String(d);
+    const dData = data[dKey] || {};
+
+    const row = document.createElement('div');
+    row.className = 'day-row' + (dData.holiday ? ' holiday' : '');
+    row.id = `row-${d}`;
+
+    row.innerHTML = `
+      <div class="day-top">
+        <div class="day-label">
+          ${d}日<span class="weekday">（週${WEEKDAYS[wday]}）</span>
+        </div>
+        <div class="day-status" id="status-${d}"></div>
+      </div>
+      <div class="day-inputs">
+        <div class="time-field">
+          <label>上班</label>
+          <input type="time" id="in-${d}" value="${dData.in || ''}"
+            onchange="onTimeChange(${d})" ${dData.holiday ? 'disabled' : ''}>
+        </div>
+        <div class="time-field">
+          <label>下班</label>
+          <input type="time" id="out-${d}" value="${dData.out || ''}"
+            onchange="onTimeChange(${d})" ${dData.holiday ? 'disabled' : ''}>
+        </div>
+        <button class="holiday-btn ${dData.holiday ? 'is-holiday' : ''}"
+          onclick="toggleHoliday(${d})" title="標記休假">
+          ${dData.holiday ? '🔴' : '📅'}
+        </button>
+      </div>
+    `;
+
+    list.appendChild(row);
+  }
+
+  recalc();
+}
+
+// ── 事件處理 ──────────────────────────────────────
+function onTimeChange(d) {
+  const inVal  = document.getElementById(`in-${d}`).value;
+  const outVal = document.getElementById(`out-${d}`).value;
+  const key    = storageKey();
+  const data   = loadMonthData(key);
+  if (!data[d]) data[d] = {};
+  data[d].in  = inVal;
+  data[d].out = outVal;
+  saveMonthData(key, data);
+  recalc();
+}
+
+function toggleHoliday(d) {
+  const key  = storageKey();
+  const data = loadMonthData(key);
+  if (!data[d]) data[d] = {};
+  data[d].holiday = !data[d].holiday;
+  saveMonthData(key, data);
+  render(); // 重新渲染（disable/enable inputs）
+}
+
+// ── 計算 ──────────────────────────────────────────
+function recalc() {
+  const key  = storageKey();
+  const data = loadMonthData(key);
+  const days = daysInMonth(currentYear, currentMonth);
+  const salary = loadSalary();
+  const hourlyRate = salary ? salary / 30 / 8 : 0;
+
+  let totalOvertime = 0;
+  let totalLeave    = 0;
+
+  for (let d = 1; d <= days; d++) {
+    const dData = data[String(d)] || {};
+    if (dData.holiday) {
+      setStatus(d, '');
+      continue;
+    }
+
+    const inVal  = dData.in  || '';
+    const outVal = dData.out || '';
+
+    // 未輸入 → 全天事假 8h
+    if (!inVal && !outVal) {
+      totalLeave += 8;
+      setStatus(d, 'absent');
+      continue;
+    }
+
+    const workMins = calcWorkMins(inVal, outVal);
+
+    if (workMins === null) {
+      // 只填一半，視為全天事假
+      totalLeave += 8;
+      setStatus(d, 'absent');
+      continue;
+    }
+
+    const diff = workMins - WORK_MINS;
+
+    if (diff > 0) {
+      const ot = roundHalf(diff / 60);
+      totalOvertime += ot;
+      setStatus(d, 'overtime', `+${ot}h`);
+    } else if (diff < 0) {
+      const lv = ceilHalf(-diff / 60);
+      totalLeave += lv;
+      setStatus(d, 'leave', `-${lv}h`);
+    } else {
+      setStatus(d, 'normal', '正常');
+    }
+  }
+
+  const net = totalOvertime - totalLeave;
+  const adj = hourlyRate ? Math.round(net * hourlyRate) : 0;
+
+  document.getElementById('sumOvertime').textContent = `${totalOvertime}h`;
+  document.getElementById('sumLeave').textContent    = `${totalLeave}h`;
+
+  const netEl = document.getElementById('sumNet');
+  netEl.textContent = net > 0 ? `+${net}h` : `${net}h`;
+  netEl.className = `s-value s-net ${net > 0 ? 'positive' : net < 0 ? 'negative' : 'zero'}`;
+
+  if (hourlyRate) {
+    document.getElementById('hourlyRate').textContent =
+      `時薪 $${Math.round(hourlyRate)}`;
+  } else {
+    document.getElementById('hourlyRate').textContent = '時薪 —（請輸入月薪）';
+  }
+
+  const adjEl = document.getElementById('adjustment');
+  if (!hourlyRate) {
+    adjEl.textContent = '—';
+    adjEl.className = 'adjustment zero';
+  } else if (adj > 0) {
+    adjEl.textContent = `應補 +$${adj}`;
+    adjEl.className = 'adjustment positive';
+  } else if (adj < 0) {
+    adjEl.textContent = `應扣 $${adj}`;
+    adjEl.className = 'adjustment negative';
+  } else {
+    adjEl.textContent = '$0';
+    adjEl.className = 'adjustment zero';
+  }
+}
+
+function setStatus(d, type, text) {
+  const el = document.getElementById(`status-${d}`);
+  if (!el) return;
+  if (!type || type === '') {
+    el.textContent = '';
+    el.className = 'day-status';
+    return;
+  }
+  const map = {
+    overtime: ['status-overtime', text || '加班'],
+    leave:    ['status-leave',    text || '請假'],
+    normal:   ['status-normal',   text || '正常'],
+    absent:   ['status-absent',   '全天事假'],
+  };
+  el.className = `day-status ${map[type][0]}`;
+  el.textContent = map[type][1];
+}
+
+// ── 工具函式 ──────────────────────────────────────
+function calcWorkMins(inStr, outStr) {
+  if (!inStr || !outStr) return null;
+  const [ih, im] = inStr.split(':').map(Number);
+  const [oh, om] = outStr.split(':').map(Number);
+  return (oh * 60 + om) - (ih * 60 + im);
+}
+
+function roundHalf(h) {
+  return Math.round(h * 2) / 2;
+}
+
+function ceilHalf(h) {
+  return Math.ceil(h * 2) / 2;
+}
+
+function daysInMonth(y, m) {
+  return new Date(y, m, 0).getDate();
+}
+
+// ── localStorage ──────────────────────────────────
+function storageKey() {
+  return `attendance_${currentYear}_${String(currentMonth).padStart(2,'0')}`;
+}
+
+function loadMonthData(key) {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; }
+  catch { return {}; }
+}
+
+function saveMonthData(key, data) {
+  localStorage.setItem(key, JSON.stringify(data));
+}
+
+function loadSalary() {
+  return parseInt(localStorage.getItem('salary_global') || '0', 10) || 0;
+}
+
+function saveSalary() {
+  const val = document.getElementById('salaryInput').value;
+  localStorage.setItem('salary_global', val || '0');
+}
+</script>
+</body>
+</html>
