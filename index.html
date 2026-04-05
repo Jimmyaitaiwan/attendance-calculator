@@ -150,30 +150,44 @@
     color: #8e8e93;
   }
 
-  .time-field input[type="time"] {
-    height: 44px;
+  .time-field input.time-input {
+    height: 52px;
     border: 1.5px solid #d1d1d6;
     border-radius: 10px;
     padding: 0 10px;
-    font-size: 18px;
-    font-weight: 500;
+    font-size: 22px;
+    font-weight: 600;
     text-align: center;
     background: #f9f9fb;
     -webkit-appearance: none;
     width: 100%;
+    letter-spacing: 2px;
+    color: #1c1c1e;
   }
 
-  .time-field input[type="time"]:focus {
+  .time-field input.time-input::placeholder {
+    color: #c7c7cc;
+    letter-spacing: 1px;
+    font-weight: 400;
+    font-size: 18px;
+  }
+
+  .time-field input.time-input:focus {
     outline: none;
     border-color: #007aff;
     background: #fff;
+  }
+
+  .time-field input.time-input.error {
+    border-color: #ff3b30;
+    background: #fff5f5;
   }
 
   .day-row.holiday .time-field input { opacity: 0.3; pointer-events: none; }
 
   .holiday-btn {
     width: 60px;
-    height: 44px;
+    height: 52px;
     border: none;
     border-radius: 10px;
     font-size: 22px;
@@ -186,14 +200,8 @@
     transition: background 0.15s;
   }
 
-  .holiday-btn.is-holiday {
-    background: #ff3b3020;
-  }
-
-  .holiday-btn:not(.is-holiday) {
-    background: #e5e5ea;
-  }
-
+  .holiday-btn.is-holiday { background: #ff3b3020; }
+  .holiday-btn:not(.is-holiday) { background: #e5e5ea; }
   .holiday-btn:active { opacity: 0.7; }
 
   /* 底部結算面板 */
@@ -214,7 +222,6 @@
     color: #8e8e93;
     margin-bottom: 10px;
     font-weight: 600;
-    text-transform: uppercase;
     letter-spacing: 0.5px;
   }
 
@@ -255,16 +262,9 @@
     align-items: center;
   }
 
-  .hourly-rate {
-    font-size: 13px;
-    color: #8e8e93;
-  }
+  .hourly-rate { font-size: 13px; color: #8e8e93; }
 
-  .adjustment {
-    font-size: 22px;
-    font-weight: 700;
-  }
-
+  .adjustment { font-size: 22px; font-weight: 700; }
   .adjustment.positive { color: #34c759; }
   .adjustment.negative { color: #ff3b30; }
   .adjustment.zero     { color: #636366; }
@@ -274,13 +274,14 @@
 
 <div class="header">
   <div class="month-nav">
-    <button id="prevMonth" onclick="changeMonth(-1)">‹</button>
+    <button onclick="changeMonth(-1)">‹</button>
     <div class="month-title" id="monthTitle"></div>
-    <button id="nextMonth" onclick="changeMonth(1)">›</button>
+    <button onclick="changeMonth(1)">›</button>
   </div>
   <div class="salary-row">
     <label>月薪</label>
-    <input type="number" id="salaryInput" placeholder="50000" inputmode="numeric" onchange="saveSalary(); recalc()">
+    <input type="number" id="salaryInput" placeholder="50000" inputmode="numeric"
+      onchange="saveSalary(); recalc()">
     <span>元</span>
   </div>
 </div>
@@ -310,13 +311,11 @@
 </div>
 
 <script>
-// ── 狀態 ──────────────────────────────────────────
 const WEEKDAYS = ['日','一','二','三','四','五','六'];
-const WORK_START = 10 * 60; // 600 分鐘
-const WORK_END   = 18 * 60; // 1080 分鐘
-const WORK_MINS  = WORK_END - WORK_START; // 480
+const WORK_MINS = 480; // 10:00–18:00
 
-let currentYear, currentMonth; // 1-based month
+let currentYear, currentMonth;
+let inputOrder = []; // 非休假日的所有輸入欄位 ID，按順序排列
 
 // ── 初始化 ────────────────────────────────────────
 (function init() {
@@ -336,32 +335,35 @@ function changeMonth(delta) {
 
 // ── 主渲染 ────────────────────────────────────────
 function render() {
-  const key = storageKey();
   document.getElementById('monthTitle').textContent =
     `${currentYear}年 ${currentMonth}月`;
 
-  // 讀取月薪（全域共用）
   const salary = loadSalary();
   document.getElementById('salaryInput').value = salary || '';
 
-  // 讀取本月資料
+  const key  = storageKey();
   const data = loadMonthData(key);
-
-  // 產生日期列表
   const days = daysInMonth(currentYear, currentMonth);
   const list = document.getElementById('dayList');
   list.innerHTML = '';
+  inputOrder = [];
 
   for (let d = 1; d <= days; d++) {
     const date  = new Date(currentYear, currentMonth - 1, d);
     const wday  = date.getDay();
-    const dKey  = String(d);
-    const dData = data[dKey] || {};
+    const dData = data[String(d)] || {};
+    const isHol = !!dData.holiday;
+
+    if (!isHol) {
+      inputOrder.push(`in-${d}`, `out-${d}`);
+    }
+
+    const inDisplay  = formatDisplay(dData.in  || '');
+    const outDisplay = formatDisplay(dData.out || '');
 
     const row = document.createElement('div');
-    row.className = 'day-row' + (dData.holiday ? ' holiday' : '');
+    row.className = 'day-row' + (isHol ? ' holiday' : '');
     row.id = `row-${d}`;
-
     row.innerHTML = `
       <div class="day-top">
         <div class="day-label">
@@ -372,47 +374,122 @@ function render() {
       <div class="day-inputs">
         <div class="time-field">
           <label>上班</label>
-          <input type="time" id="in-${d}" value="${dData.in || ''}"
-            onchange="onTimeChange(${d})" ${dData.holiday ? 'disabled' : ''}>
+          <input class="time-input" id="in-${d}"
+            type="tel" inputmode="numeric" maxlength="5"
+            placeholder="--:--" value="${inDisplay}"
+            onfocus="onFocus(this)"
+            oninput="onDigitInput(this, ${d}, 'in')"
+            onblur="onBlur(this, ${d}, 'in')"
+            ${isHol ? 'disabled' : ''}>
         </div>
         <div class="time-field">
           <label>下班</label>
-          <input type="time" id="out-${d}" value="${dData.out || ''}"
-            onchange="onTimeChange(${d})" ${dData.holiday ? 'disabled' : ''}>
+          <input class="time-input" id="out-${d}"
+            type="tel" inputmode="numeric" maxlength="5"
+            placeholder="--:--" value="${outDisplay}"
+            onfocus="onFocus(this)"
+            oninput="onDigitInput(this, ${d}, 'out')"
+            onblur="onBlur(this, ${d}, 'out')"
+            ${isHol ? 'disabled' : ''}>
         </div>
-        <button class="holiday-btn ${dData.holiday ? 'is-holiday' : ''}"
+        <button class="holiday-btn ${isHol ? 'is-holiday' : ''}"
           onclick="toggleHoliday(${d})" title="標記休假">
-          ${dData.holiday ? '🔴' : '📅'}
+          ${isHol ? '🔴' : '📅'}
         </button>
       </div>
     `;
-
     list.appendChild(row);
   }
 
   recalc();
 }
 
-// ── 事件處理 ──────────────────────────────────────
-function onTimeChange(d) {
-  const inVal  = document.getElementById(`in-${d}`).value;
-  const outVal = document.getElementById(`out-${d}`).value;
-  const key    = storageKey();
-  const data   = loadMonthData(key);
-  if (!data[d]) data[d] = {};
-  data[d].in  = inVal;
-  data[d].out = outVal;
-  saveMonthData(key, data);
-  recalc();
+// ── 時間輸入事件 ──────────────────────────────────
+
+// 聚焦時：把 "08:50" 還原成 "0850" 方便重新輸入
+function onFocus(el) {
+  const raw = el.value.replace(':', '');
+  el.value = raw;
+  setTimeout(() => el.select(), 0);
 }
 
+// 輸入中：只保留數字，滿 4 碼自動格式化並跳下一格
+function onDigitInput(el, d, type) {
+  const raw = el.value.replace(/\D/g, '').slice(0, 4);
+  el.value = raw;
+  el.classList.remove('error');
+
+  if (raw.length < 4) {
+    // 未填完，先清除已存的值
+    saveTimeField(d, type, '');
+    recalc();
+    return;
+  }
+
+  // 驗證
+  const h = parseInt(raw.slice(0, 2), 10);
+  const m = parseInt(raw.slice(2, 4), 10);
+  if (h > 23 || m > 59) {
+    el.classList.add('error');
+    return;
+  }
+
+  const timeStr = raw.slice(0, 2) + ':' + raw.slice(2, 4);
+  saveTimeField(d, type, timeStr);
+  recalc();
+
+  // 顯示格式化結果
+  el.value = timeStr;
+
+  // 自動跳到下一個輸入格
+  advanceFocus(`${type}-${d}`);
+}
+
+// 失焦時：若有 4 位數就格式化，否則清空
+function onBlur(el, d, type) {
+  const raw = el.value.replace(/\D/g, '');
+  if (raw.length === 4) {
+    const h = parseInt(raw.slice(0, 2), 10);
+    const m = parseInt(raw.slice(2, 4), 10);
+    if (h <= 23 && m <= 59) {
+      el.value = raw.slice(0, 2) + ':' + raw.slice(2, 4);
+      el.classList.remove('error');
+    }
+  } else if (raw.length === 0) {
+    el.value = '';
+    el.classList.remove('error');
+  }
+}
+
+// 找到目前欄位在 inputOrder 的位置，聚焦下一個
+function advanceFocus(currentId) {
+  const idx = inputOrder.indexOf(currentId);
+  if (idx >= 0 && idx < inputOrder.length - 1) {
+    const nextEl = document.getElementById(inputOrder[idx + 1]);
+    if (nextEl) {
+      // 稍微延遲，讓目前欄位先完成格式化
+      setTimeout(() => nextEl.focus(), 30);
+    }
+  }
+}
+
+// ── 儲存單一欄位 ──────────────────────────────────
+function saveTimeField(d, type, val) {
+  const key  = storageKey();
+  const data = loadMonthData(key);
+  if (!data[d]) data[d] = {};
+  data[d][type] = val;
+  saveMonthData(key, data);
+}
+
+// ── 休假切換 ──────────────────────────────────────
 function toggleHoliday(d) {
   const key  = storageKey();
   const data = loadMonthData(key);
   if (!data[d]) data[d] = {};
   data[d].holiday = !data[d].holiday;
   saveMonthData(key, data);
-  render(); // 重新渲染（disable/enable inputs）
+  render();
 }
 
 // ── 計算 ──────────────────────────────────────────
@@ -428,15 +505,11 @@ function recalc() {
 
   for (let d = 1; d <= days; d++) {
     const dData = data[String(d)] || {};
-    if (dData.holiday) {
-      setStatus(d, '');
-      continue;
-    }
+    if (dData.holiday) { setStatus(d, ''); continue; }
 
     const inVal  = dData.in  || '';
     const outVal = dData.out || '';
 
-    // 未輸入 → 全天事假 8h
     if (!inVal && !outVal) {
       totalLeave += 8;
       setStatus(d, 'absent');
@@ -444,16 +517,13 @@ function recalc() {
     }
 
     const workMins = calcWorkMins(inVal, outVal);
-
     if (workMins === null) {
-      // 只填一半，視為全天事假
       totalLeave += 8;
       setStatus(d, 'absent');
       continue;
     }
 
     const diff = workMins - WORK_MINS;
-
     if (diff > 0) {
       const ot = roundHalf(diff / 60);
       totalOvertime += ot;
@@ -478,8 +548,7 @@ function recalc() {
   netEl.className = `s-value s-net ${net > 0 ? 'positive' : net < 0 ? 'negative' : 'zero'}`;
 
   if (hourlyRate) {
-    document.getElementById('hourlyRate').textContent =
-      `時薪 $${Math.round(hourlyRate)}`;
+    document.getElementById('hourlyRate').textContent = `時薪 $${Math.round(hourlyRate)}`;
   } else {
     document.getElementById('hourlyRate').textContent = '時薪 —（請輸入月薪）';
   }
@@ -503,15 +572,11 @@ function recalc() {
 function setStatus(d, type, text) {
   const el = document.getElementById(`status-${d}`);
   if (!el) return;
-  if (!type || type === '') {
-    el.textContent = '';
-    el.className = 'day-status';
-    return;
-  }
+  if (!type) { el.textContent = ''; el.className = 'day-status'; return; }
   const map = {
     overtime: ['status-overtime', text || '加班'],
     leave:    ['status-leave',    text || '請假'],
-    normal:   ['status-normal',   text || '正常'],
+    normal:   ['status-normal',   '正常'],
     absent:   ['status-absent',   '全天事假'],
   };
   el.className = `day-status ${map[type][0]}`;
@@ -526,17 +591,14 @@ function calcWorkMins(inStr, outStr) {
   return (oh * 60 + om) - (ih * 60 + im);
 }
 
-function roundHalf(h) {
-  return Math.round(h * 2) / 2;
+function formatDisplay(timeStr) {
+  // "08:50" → "08:50"，空字串 → ""
+  return timeStr;
 }
 
-function ceilHalf(h) {
-  return Math.ceil(h * 2) / 2;
-}
-
-function daysInMonth(y, m) {
-  return new Date(y, m, 0).getDate();
-}
+function roundHalf(h) { return Math.round(h * 2) / 2; }
+function ceilHalf(h)  { return Math.ceil(h * 2) / 2; }
+function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); }
 
 // ── localStorage ──────────────────────────────────
 function storageKey() {
