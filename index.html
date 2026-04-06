@@ -320,6 +320,10 @@
       <div class="adjustment zero" id="adjustment">$0</div>
     </div>
   </div>
+  <div style="border-top:1px solid #e5e5ea;margin-top:8px;padding-top:10px;display:flex;justify-content:space-between;align-items:center">
+    <div style="font-size:14px;color:#636366;font-weight:600">本月實領</div>
+    <div id="finalSalary" style="font-size:26px;font-weight:700;color:#1c1c1e">—</div>
+  </div>
 </div>
 
 <script>
@@ -592,18 +596,27 @@ function recalc() {
   }
 
   const adjEl = document.getElementById('adjustment');
+  const finalEl = document.getElementById('finalSalary');
   if (!hourlyRate) {
     adjEl.textContent = '—';
     adjEl.className = 'adjustment zero';
+    finalEl.textContent = '—';
+    finalEl.style.color = '#1c1c1e';
   } else if (adj > 0) {
     adjEl.textContent = `應補 +$${adj}`;
     adjEl.className = 'adjustment positive';
+    finalEl.textContent = `$${(salary + adj).toLocaleString()}`;
+    finalEl.style.color = '#34c759';
   } else if (adj < 0) {
     adjEl.textContent = `應扣 $${adj}`;
     adjEl.className = 'adjustment negative';
+    finalEl.textContent = `$${(salary + adj).toLocaleString()}`;
+    finalEl.style.color = '#ff3b30';
   } else {
     adjEl.textContent = '$0';
     adjEl.className = 'adjustment zero';
+    finalEl.textContent = `$${salary.toLocaleString()}`;
+    finalEl.style.color = '#1c1c1e';
   }
 }
 
